@@ -24,6 +24,10 @@ Enclosure Device ID: 252
 Slot Number: 7
 WWN: 5000cca02ab9e7d9
 SAS Address(0): 0x5000cca02ab9e7d9
+Enclosure Device ID: 252
+Slot Number: 8
+WWN: 5000cca02ab9c019
+SAS Address(0): 0x5000cca02ab9c019
 Enclosure Device ID: 253
 Slot Number: 0
 SAS Address(0): 0x5000cca02ab9b86d

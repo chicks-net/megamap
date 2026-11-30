@@ -95,3 +95,4 @@ MEGAMAP_DEBUG=1 ./megamap
 - Supports enclosure ID and slot number parsing for multi-enclosure systems
 - All tools require root privileges due to megacli requirements
 - Drive specifications accept both `/dev/sdX` format and just `sdX`
+- When several `/dev/disk/by-id` entries match one drive, `megamap` ranks the matches: exact decremented WWN first, exact original second, then a unanimous `sd*` name that includes a `wwn-0x` entry. Anything else - including a lone match with no `wwn-0x` entry of the drive's own - yields `?` rather than risk the wrong drive

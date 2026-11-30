@@ -10,3 +10,5 @@ lrwxrwxrwx 1 root root  9 Jun 12  2025 scsi-5000cca02ab9b5e9 -> ../../sdf
 lrwxrwxrwx 1 root root  9 Jun 12  2025 wwn-0x5000cca02ab9b5e8 -> ../../sdf
 lrwxrwxrwx 1 root root  9 Jun 12  2025 wwn-0x5000cca02ab9dde8 -> ../../sdh
 lrwxrwxrwx 1 root root  9 Jun 12  2025 wwn-0x5000cca02ab9b86c -> ../../sdg
+lrwxrwxrwx 1 root root  9 Jun 12  2025 scsi-5000cca02ab9c019 -> ../../sdi
+lrwxrwxrwx 1 root root  9 Jun 12  2025 wwn-0x5000cca02ab9c018 -> ../../sdi
