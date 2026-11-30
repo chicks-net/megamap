@@ -52,6 +52,9 @@ is(
 	'blink command'
 );
 
+# TODO: megacli's documented syntax is -PdLocate -stop; the undashed "stop"
+# is preserved from the original script pending a hardware confirmation.
+# If megacli rejects it, fix build_blink_command and this test in one line.
 is(
 	build_blink_command( '252:0', 1 ),
 	'megacli -PdLocate stop -physdrv[252:0] -a0',

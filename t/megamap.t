@@ -69,6 +69,7 @@ is(
 		'252:4' => { megacli_sas => '0x5000cca02ab9b5e9', linux => '0x5000cca02ab9b5e8', dev => 'sdf' },
 		'252:5' => { megacli_sas => '5000cca02ab9dde9',  linux => '0x5000cca02ab9dde8', dev => 'sdh' },
 		'252:6' => { megacli_sas => '0x5000cca02ab9b351', dev => q{?} },
+		'252:7' => { megacli_sas => '0x5000cca02ab9e7d9', dev => q{?} },
 		'253:0' => { megacli_sas => '0x5000cca02ab9b86d', linux => '0x5000cca02ab9b86c', dev => 'sdg' },
 	},
 	'parse_megacli maps enclosure:slot to Linux devices'
@@ -78,6 +79,18 @@ is(
 	$slot_map->{'252:6'},
 	{ megacli_sas => '0x5000cca02ab9b351', dev => q{?} },
 	'a drive with no /dev/disk/by-id match shows up as "?" with no linux WWN'
+);
+
+# An unmatched WWN-line drive falls back to its SAS Address line: the WWN
+# branch leaves no linux entry, so the SAS guard resets the entry and
+# retries with the 0x-prefixed pattern. That retry can never rescue a match
+# though - the SAS pattern is a strict subset of the WWN pattern - so the
+# only effect is megacli_sas changing form. Pinned here so the fallback
+# stays visible (spotted by Claude review round 2).
+is(
+	$slot_map->{'252:7'},
+	{ megacli_sas => '0x5000cca02ab9e7d9', dev => q{?} },
+	'unmatched WWN drives fall back to the SAS address'
 );
 
 done_testing();
