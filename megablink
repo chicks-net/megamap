@@ -29,7 +29,7 @@ sub main {
 	croak "no arguments... please specify which drives to blink" unless scalar @ARGV;
 	my @drives = @ARGV;
 
-	# pull in megamap
+	# pull in megamap (found via PATH, as installed)
 	my $megamap = `megamap`;
 	my @maplines = split /\n/, $megamap;
 

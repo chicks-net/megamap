@@ -15,6 +15,12 @@ is(
 	'parse_map_lines turns megamap output into a drive => id map'
 );
 
+is(
+	parse_map_lines("252:0\tsdb\t0x5000cca02ab9e1af\n252:1\tsdb\t0x5000cca02ab9b549\n"),
+	{ sdb => '252:1' },
+	'parse_map_lines: the last mapping wins for duplicate drive names'
+);
+
 is( normalize_drive_spec('/dev/sdb'), 'sdb', 'strips the /dev/ prefix' );
 is( normalize_drive_spec('sdb'),     'sdb', 'leaves bare drive names alone' );
 is( normalize_drive_spec('13'),      '13',  'leaves numeric slots alone' );

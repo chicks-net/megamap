@@ -25,7 +25,11 @@ jobs:
       #   github.com:443                              - checkout git fetch
       #   api.github.com:443, results-receiver.actions.githubusercontent.com:443
       #                                              - Codecov OIDC token exchange
-      #   fastapi.metacpan.org:443, www.cpan.org:443  - cpanm module resolution + fetch
+      #   archive.ubuntu.com, security.ubuntu.com    - apt cpanminus install;
+      #     port 80 now (24.04 sources are http), port 443 pre-allowed for
+      #     when ubuntu-latest moves to 26.04 https sources
+      #   fastapi.metacpan.org:443, www.cpan.org      - cpanm module resolution
+      #     (:443) plus tarball fetch (:80 - cpanm's default mirror is http)
       #   cli.codecov.io:443                          - Codecov wrapper CLI download
       #   api.codecov.io:443, ingest.codecov.io:443   - Codecov coverage upload
       #   storage.googleapis.com:443                  - legacy Codecov upload path
@@ -40,8 +44,13 @@ jobs:
             github.com:443
             api.github.com:443
             results-receiver.actions.githubusercontent.com:443
+            archive.ubuntu.com:80
+            archive.ubuntu.com:443
+            security.ubuntu.com:80
+            security.ubuntu.com:443
             fastapi.metacpan.org:443
             www.cpan.org:443
+            www.cpan.org:80
             cli.codecov.io:443
             api.codecov.io:443
             ingest.codecov.io:443
@@ -52,11 +61,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # cpanm ships with the hosted runner image. Test2::V0 ships with core
-      # Test-Simple on modern perls; installing it anyway keeps the suite
-      # working if the runner image perl ever lags. --notest: this workflow
-      # runs the megamap suite itself, upstream test suites would only
-      # slow the job down.
+      # cpanminus is NOT preinstalled on the hosted image - the image ships
+      # cpan/CPAN.pm only (see the runner-images Ubuntu manifest). Grab it
+      # from the distro archive; the image's apt lists are pre-cached, so no
+      # apt-get update (and no extra egress) is needed.
+      - name: Install cpanminus
+        run: sudo apt-get install -y cpanminus
+
+      # Test2::V0 ships with core Test-Simple on modern perls; installing it
+      # anyway keeps the suite working if the runner image perl ever lags.
+      # --notest: this workflow runs the megamap suite itself, upstream test
+      # suites would only slow the job down.
       - name: Install Perl dependencies
         run: sudo cpanm --notest Readonly Devel::Cover Devel::Cover::Report::Clover Test2::V0
 

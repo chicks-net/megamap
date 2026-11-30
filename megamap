@@ -68,6 +68,9 @@ sub main {
 ## $find_by_id is a code ref taking a WWN search pattern and returning
 ## matching "ls -l /dev/disk/by-id" output, so the tests can feed canned
 ## fixtures instead of live hardware.
+##
+## Note: a WWN or SAS line before the first "Slot Number" line keys under
+## an undef $slot (with warnings) - preserved from the original script.
 
 sub parse_megacli {
 	my ( $megacli_text, $find_by_id ) = @_;

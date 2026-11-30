@@ -80,6 +80,14 @@ ls -l /dev/disk/by-id | grep -v part > /tmp/ls.out
 MEGAMAP_DEBUG=1 ./megamap
 ```
 
+The unit test fixtures in `t/fixtures/` double as ready-made debug input:
+
+```bash
+cp t/fixtures/megacli.out /tmp/megacli.out
+cp t/fixtures/ls.out /tmp/ls.out
+MEGAMAP_DEBUG=1 ./megamap
+```
+
 ## Important Implementation Details
 
 - Linux WWN identifiers are "off-by-one or a few" from megacli WWN values - the code handles this mapping
