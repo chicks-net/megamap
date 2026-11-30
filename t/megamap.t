@@ -33,6 +33,14 @@ sub find_by_id {
 	return join "\n", @matches;
 }
 
+# a find_by_id stub returning a fixed set of by-id lines, for exercising
+# the match-ranking logic without touching the shared fixtures
+sub fixed_find_by_id {
+	my ($text) = @_;
+
+	return sub { return $text };
+}
+
 is(
 	wwn_search_pattern('0x5000cca02ab9e1af'),
 	'0x5000cca02ab9e1ae|0x5000cca02ab9e1a.',
@@ -70,6 +78,7 @@ is(
 		'252:5' => { megacli_sas => '5000cca02ab9dde9',  linux => '0x5000cca02ab9dde8', dev => 'sdh' },
 		'252:6' => { megacli_sas => '0x5000cca02ab9b351', dev => q{?} },
 		'252:7' => { megacli_sas => '0x5000cca02ab9e7d9', dev => q{?} },
+		'252:8' => { megacli_sas => '5000cca02ab9c019', linux => '0x5000cca02ab9c018', dev => 'sdi' },
 		'253:0' => { megacli_sas => '0x5000cca02ab9b86d', linux => '0x5000cca02ab9b86c', dev => 'sdg' },
 	},
 	'parse_megacli maps enclosure:slot to Linux devices'
@@ -91,6 +100,54 @@ is(
 	$slot_map->{'252:7'},
 	{ megacli_sas => '0x5000cca02ab9e7d9', dev => q{?} },
 	'unmatched WWN drives fall back to the SAS address'
+);
+
+# 252:8 is the classic multi-match: its scsi- entry carries the original,
+# un-decremented SAS address, so the wildcard half of the WWN pattern
+# matches it alongside the wwn-0x entry. The old code blurred both lines
+# into a mangled dev name; the ranking picks the exact decremented WWN.
+is(
+	$slot_map->{'252:8'},
+	{ megacli_sas => '5000cca02ab9c019', linux => '0x5000cca02ab9c018', dev => 'sdi' },
+	'scsi- and wwn- entries for one drive resolve cleanly'
+);
+
+# the remaining ranking tiers, with a find_by_id stub ignoring the
+# pattern: exact original WWN beats wildcard matches from other entries
+is(
+	parse_megacli(
+		"Enclosure Device ID: 252\nSlot Number: 0\nWWN: 5000cca02ab9c02a",
+		fixed_find_by_id(
+			"lrwxrwxrwx 1 root root  9 Jun 12  2025 scsi-5000cca02ab9c02f -> ../../sdk\n"
+			. "lrwxrwxrwx 1 root root  9 Jun 12  2025 wwn-0x5000cca02ab9c02a -> ../../sdj"
+		),
+	)->{'252:0'},
+	{ megacli_sas => '5000cca02ab9c02a', linux => '0x5000cca02ab9c02a', dev => 'sdj' },
+	'an exact original-WWN match beats wildcard matches'
+);
+
+is(
+	parse_megacli(
+		"Enclosure Device ID: 252\nSlot Number: 0\nWWN: 5000cca02ab9c02a",
+		fixed_find_by_id(
+			"lrwxrwxrwx 1 root root  9 Jun 12  2025 wwn-0x5000cca02ab9c027 -> ../../sdk\n"
+			. "lrwxrwxrwx 1 root root  9 Jun 12  2025 scsi-5000cca02ab9c02a -> ../../sdk"
+		),
+	)->{'252:0'},
+	{ megacli_sas => '5000cca02ab9c02a', linux => '0x5000cca02ab9c027', dev => 'sdk' },
+	'matches that agree on one sd name resolve to it ("off-by-a-few")'
+);
+
+is(
+	parse_megacli(
+		"Enclosure Device ID: 252\nSlot Number: 0\nWWN: 5000cca02ab9c02a",
+		fixed_find_by_id(
+			"lrwxrwxrwx 1 root root  9 Jun 12  2025 wwn-0x5000cca02ab9c027 -> ../../sdk\n"
+			. "lrwxrwxrwx 1 root root  9 Jun 12  2025 wwn-0x5000cca02ab9c025 -> ../../sdl"
+		),
+	)->{'252:0'},
+	{ megacli_sas => '5000cca02ab9c02a', dev => q{?} },
+	'matches that disagree on the sd name are ambiguous and yield "?"'
 );
 
 done_testing();
