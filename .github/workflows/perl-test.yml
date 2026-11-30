@@ -28,8 +28,8 @@ jobs:
       #   archive.ubuntu.com, security.ubuntu.com    - apt cpanminus install;
       #     port 80 now (24.04 sources are http), port 443 pre-allowed for
       #     when ubuntu-latest moves to 26.04 https sources
-      #   fastapi.metacpan.org:443, www.cpan.org      - cpanm module resolution
-      #     (:443) plus tarball fetch (:80 - cpanm's default mirror is http)
+      #   www.cpan.org:443                            - cpanm module resolution
+      #     (mirror 02packages index, pinned via --from) + tarball fetch
       #   cli.codecov.io:443                          - Codecov wrapper CLI download
       #   api.codecov.io:443, ingest.codecov.io:443   - Codecov coverage upload
       #   storage.googleapis.com:443                  - legacy Codecov upload path
@@ -48,9 +48,7 @@ jobs:
             archive.ubuntu.com:443
             security.ubuntu.com:80
             security.ubuntu.com:443
-            fastapi.metacpan.org:443
             www.cpan.org:443
-            www.cpan.org:80
             cli.codecov.io:443
             api.codecov.io:443
             ingest.codecov.io:443
@@ -68,12 +66,15 @@ jobs:
       - name: Install cpanminus
         run: sudo apt-get install -y cpanminus
 
-      # Test2::V0 ships with core Test-Simple on modern perls; installing it
-      # anyway keeps the suite working if the runner image perl ever lags.
-      # --notest: this workflow runs the megamap suite itself, upstream test
-      # suites would only slow the job down.
+      # noble's cpanm (1.7047) resolves module names through the CPAN Meta
+      # DB at http://cpanmetadb.plackperl.org/ by default - NOT allowlisted,
+      # so every lookup hangs through LWP/wget/curl timeouts before falling
+      # back to the mirror. --from pins both resolution (the mirror's
+      # 02packages index) and tarball fetches to https://www.cpan.org/,
+      # which skips cpanmetadb entirely. --notest: this workflow runs the
+      # megamap suite itself, upstream test suites would only slow the job.
       - name: Install Perl dependencies
-        run: sudo cpanm --notest Readonly Devel::Cover Devel::Cover::Report::Clover Test2::V0
+        run: sudo cpanm --notest --from https://www.cpan.org/ Readonly Devel::Cover Devel::Cover::Report::Clover Test2::V0
 
       # Runs prove(1) with Devel::Cover preloaded into every test process.
       - name: Run test suite under Devel::Cover
