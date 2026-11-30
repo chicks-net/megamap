@@ -132,7 +132,8 @@ sub _resolve_slot {
 	# the matches instead of letting them blur into one another:
 	#   1. the exact decremented WWN - the usual "off-by-one" entry
 	#   2. the exact original WWN - an "off-by-zero" entry
-	#   3. every match agreeing on one sd name - same drive, other names
+	#   3. every match agreeing on one sd name, with at least one wwn-0x
+	#      entry - same drive under several names ("off-by-a-few" deltas)
 	#   4. anything else is ambiguous - "?" beats blinking the wrong drive
 	my $orig = $megacli_wwn =~ /^0x/ ? $megacli_wwn : "0x$megacli_wwn";
 	my $dec  = decrement_wwn($orig);
@@ -143,11 +144,17 @@ sub _resolve_slot {
 	}
 	if ( !defined $pick ) {
 		my %devs = map { _dev_from_ls_line($_) => 1 } @lines;
-		if ( scalar keys %devs == 1 ) {
-			($pick) = grep { /wwn-(0x[\da-f]+)[ ]/x } @lines;
-			$pick = $lines[0] unless defined $pick;
+		my ($wwn_line) = grep { /wwn-(0x[\da-f]+)[ ]/x } @lines;
+		if ( defined $wwn_line && scalar keys %devs == 1 ) {
+			$pick = $wwn_line;
+		} elsif ( scalar keys %devs == 1 ) {
+			# only scsi-/ata- style names matched: with no wwn-0x entry of
+			# our own in sight, a lone neighbor entry cannot be told apart
+			warn "no wwn-0x entry among the matches for $megacli_wwn, leaving dev as ?\n";
+			$entry->{dev} = q{?};
+			return;
 		} else {
-			warn "ambiguous by-id matches for $megacli_wwn, leaving dev as ?\n";
+			warn "matches for $megacli_wwn disagree on the sd name, leaving dev as ?\n";
 			$entry->{dev} = q{?};
 			return;
 		}
@@ -189,7 +196,9 @@ sub wwn_search_pattern {
 }
 
 ## The Linux-side WWN, one less than the megacli value, over the last
-## seven hex digits (the decrement can borrow across nibbles).
+## seven hex digits (the decrement can borrow across nibbles).  A borrow
+## past that seven-digit window - a value ending in seven zeros - is not
+## handled; real WWNs do not end that way, and sprintf would go negative.
 
 sub decrement_wwn {
 	my ($wwn) = @_;

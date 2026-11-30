@@ -126,6 +126,9 @@ is(
 	'an exact original-WWN match beats wildcard matches'
 );
 
+# delta-few: neither exact value appears in a wwn-0x name, so this
+# resolves through tier 3 (unanimous sd name + a wwn-0x entry), not
+# through tiers 1-2 - even though the scsi- line carries the original.
 is(
 	parse_megacli(
 		"Enclosure Device ID: 252\nSlot Number: 0\nWWN: 5000cca02ab9c02a",
@@ -136,6 +139,17 @@ is(
 	)->{'252:0'},
 	{ megacli_sas => '5000cca02ab9c02a', linux => '0x5000cca02ab9c027', dev => 'sdk' },
 	'matches that agree on one sd name resolve to it ("off-by-a-few")'
+);
+
+is(
+	parse_megacli(
+		"Enclosure Device ID: 252\nSlot Number: 0\nWWN: 5000cca02ab9c02a",
+		fixed_find_by_id(
+			"lrwxrwxrwx 1 root root  9 Jun 12  2025 scsi-5000cca02ab9c02f -> ../../sdk"
+		),
+	)->{'252:0'},
+	{ megacli_sas => '5000cca02ab9c02a', dev => q{?} },
+	'a lone scsi- match with no wwn-0x entry yields "?" - it could be a neighbor'
 );
 
 is(
