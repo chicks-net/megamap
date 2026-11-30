@@ -1,0 +1,80 @@
+name: Perl Tests
+
+on:
+  # Triggers the workflow on push to "main" and on all pull requests
+  push:
+    branches: [ "main" ]
+  pull_request:
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+# global permissions
+permissions: {}
+
+jobs:
+  perl-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Codecov OIDC token exchange. Fork PRs never get this grant, so fork
+      # PRs simply upload nothing - the same as token-based auth.
+      id-token: write
+    steps:
+      # Egress allowlist, by consuming step:
+      #   github.com:443                              - checkout git fetch
+      #   api.github.com:443, results-receiver.actions.githubusercontent.com:443
+      #                                              - Codecov OIDC token exchange
+      #   fastapi.metacpan.org:443, www.cpan.org:443  - cpanm module resolution + fetch
+      #   cli.codecov.io:443                          - Codecov wrapper CLI download
+      #   api.codecov.io:443, ingest.codecov.io:443   - Codecov coverage upload
+      #   storage.googleapis.com:443                  - legacy Codecov upload path
+      #   keybase.io:443                              - Codecov wrapper GPG verification
+      # Note: GitHub/Azure runner infrastructure domains are auto-allowed by
+      # harden-runner.
+      - name: Harden the runner (Block all outbound calls except the allowlist)
+        uses: step-security/harden-runner@351661ca32ac09a36dc5ee2d536e3128f2a3c8ed # v2.22.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            results-receiver.actions.githubusercontent.com:443
+            fastapi.metacpan.org:443
+            www.cpan.org:443
+            cli.codecov.io:443
+            api.codecov.io:443
+            ingest.codecov.io:443
+            storage.googleapis.com:443
+            keybase.io:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # cpanm ships with the hosted runner image. Test2::V0 ships with core
+      # Test-Simple on modern perls; installing it anyway keeps the suite
+      # working if the runner image perl ever lags. --notest: this workflow
+      # runs the megamap suite itself, upstream test suites would only
+      # slow the job down.
+      - name: Install Perl dependencies
+        run: sudo cpanm --notest Readonly Devel::Cover Devel::Cover::Report::Clover Test2::V0
+
+      # Runs prove(1) with Devel::Cover preloaded into every test process.
+      - name: Run test suite under Devel::Cover
+        env:
+          HARNESS_PERL_SWITCHES: "-MDevel::Cover"
+        run: prove t/
+
+      # Writes cover_db/clover.xml for the upload step.
+      - name: Write clover report
+        run: cover -report=clover
+
+      # Tokenless OIDC upload - nothing to store or rotate. Non-gating by
+      # design: a Codecov hiccup should never fail the test suite.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: cover_db/clover.xml
+          fail_ci_if_error: false

@@ -31,6 +31,24 @@ MegaRAID Linux drive mapper - a collection of Perl and shell scripts for mapping
 
 ## Development Commands
 
+### Unit Test Suite
+
+The Perl scripts are modulinos: `main()` only runs when they are executed
+directly, so the tests in `t/` can load their subs without root access or
+hardware. Canned megacli and `/dev/disk/by-id` fixtures live in `t/fixtures/`.
+
+```bash
+# install test dependencies once
+cpanm Readonly Devel::Cover Devel::Cover::Report::Clover Test2::V0
+
+# run the suite
+prove t/
+
+# with coverage - writes cover_db/clover.xml (CI uploads it to Codecov)
+HARNESS_PERL_SWITCHES='-MDevel::Cover' prove t/
+cover -report=clover
+```
+
 ### Testing and Validation
 
 ```bash

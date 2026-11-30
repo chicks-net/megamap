@@ -9,53 +9,103 @@ use Getopt::Long;
 
 our $VERSION = 0.3;
 
-# root or die
-my $username = ( getpwuid $EUID );
-croak "megacli requires root" if $username ne 'root';
+## modulino: runs as a script when executed, loads as a library when
+## required by the tests in t/
 
-# CLI arguments
-my $unblink = 0;
+main() unless caller;
 
-GetOptions(
-        'u|unblink'  => \$unblink,
-) or croak "error in command line args";
+sub main {
+	# root or die
+	my $username = ( getpwuid $EUID );
+	croak "megacli requires root" if $username ne 'root';
 
-croak "no arguments... please specify which drives to blink" unless scalar @ARGV;
-my @drives = @ARGV;
+	# CLI arguments
+	my $unblink = 0;
 
-# pull in megamap
-my $megamap = `megamap`;
-my @maplines = split /\n/, $megamap;
+	GetOptions(
+		'u|unblink'  => \$unblink,
+	) or croak "error in command line args";
 
-if ( scalar(@maplines) == 0 ) {
-	warn "No output from megamap\n";
-	exit 2;
+	croak "no arguments... please specify which drives to blink" unless scalar @ARGV;
+	my @drives = @ARGV;
+
+	# pull in megamap
+	my $megamap = `megamap`;
+	my @maplines = split /\n/, $megamap;
+
+	if ( scalar(@maplines) == 0 ) {
+		warn "No output from megamap\n";
+		exit 2;
+	}
+
+	my $map = parse_map_lines($megamap);
+
+	# blink all the drives!
+	foreach my $drive (@drives) {
+		$drive = normalize_drive_spec($drive);
+		validate_drive_spec($drive);
+		my $megaraid_id = drive_to_megaraid_id( $drive, $map );
+		print "blinking drive $megaraid_id ($drive), ";
+		my $cmd = build_blink_command( $megaraid_id, $unblink );
+		print "running $cmd\n";
+		system($cmd);
+	}
+
+	return;
 }
 
-my %map;
+## Turn megamap output lines ("encid:slot<TAB>sdX<TAB>wwn") into a
+## Linux drive => MegaRAID id map.
 
-foreach my $line (@maplines) {
-	chomp($line);
-	my ( $megaraid_id, $linux_drive, $wwn ) = split( /\t/, $line );
-	$map{$linux_drive} = $megaraid_id;
+sub parse_map_lines {
+	my ($megamap_text) = @_;
+
+	my %map;
+	foreach my $line ( split /\n/, $megamap_text ) {
+		chomp $line;
+		my ( $megaraid_id, $linux_drive, $wwn ) = split( /\t/, $line );
+		$map{$linux_drive} = $megaraid_id;
+	}
+
+	return \%map;
 }
 
-# blink all the drives!
-foreach my $drive (@drives) {
+sub normalize_drive_spec {
+	my ($drive) = @_;
+
 	$drive =~ s{^/dev/}{}x;
-	unless ( $drive =~ /^sd[a-z][a-z]?$/x or $drive =~ /^\d+$/ ) {
+
+	return $drive;
+}
+
+sub validate_drive_spec {
+	my ($drive) = @_;
+
+	unless ( $drive =~ /^sd[a-z][a-z]?$/x or $drive =~ /^\d+$/x ) {
 		croak "invalid drive spec '$drive', try sdc or 13";
 	}
+
+	return 1;
+}
+
+sub drive_to_megaraid_id {
+	my ( $drive, $map ) = @_;
+
 	my $megaraid_id;
-	if ( $drive =~ /^\d+$/ ) {
+	if ( $drive =~ /^\d+$/x ) {
 		$megaraid_id = $drive;
 	} else {
-		$megaraid_id = $map{$drive}
+		$megaraid_id = $map->{$drive};
 	}
 	croak "no mapping for $drive" unless defined $megaraid_id;
-	print "blinking drive $megaraid_id ($drive), ";
+
+	return $megaraid_id;
+}
+
+sub build_blink_command {
+	my ( $megaraid_id, $unblink ) = @_;
+
 	my $gonogo = $unblink ? "stop" : "-start";
-	my $cmd = "megacli -PdLocate $gonogo -physdrv[$megaraid_id] -a0";
-	print "running $cmd\n";
-	system($cmd);
+
+	return "megacli -PdLocate $gonogo -physdrv[$megaraid_id] -a0";
 }
