@@ -15,3 +15,16 @@ import? '.just/gh-process.just'
 list:
 	just --list
 	@echo "{{GREEN}}Your justfile is waiting for more scripts and snippets{{NORMAL}}"
+
+# install Perl test dependencies
+perl-deps:
+	cpanm --notest Readonly Devel::Cover Devel::Cover::Report::Clover Test2::V0
+
+# run the Perl test suite
+test:
+	prove t/
+
+# run the Perl test suite under Devel::Cover and write cover_db/clover.xml
+test-coverage:
+	HARNESS_PERL_SWITCHES='-MDevel::Cover' prove t/
+	cover -report=clover

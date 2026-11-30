@@ -10,120 +10,145 @@ use English qw( -no_match_vars );
 our $VERSION = 0.9;
 Readonly my $END_WINDOW => 7;
 
-my $debug = $ENV{MEGAMAP_DEBUG} || 0;
+## modulino: runs as a script when executed, loads as a library when
+## required by the tests in t/
 
-my $username = ( getpwuid $EUID );
-croak "megacli requires root" if $username ne 'root';
+main() unless caller;
 
-my $megacli;
+sub main {
+	my $debug = $ENV{MEGAMAP_DEBUG} || 0;
 
-unless ($debug) {
-	$megacli = `megacli -pdlist -a0 | egrep '^Enclosure Device|^Slot|^SAS|^WWN'`;
-} else {
-	print "# MEGAMAP_DEBUG=$debug\n";
-	$megacli = `cat /tmp/megacli.out`;
+	my $username = ( getpwuid $EUID );
+	croak "megacli requires root" if $username ne 'root';
+
+	my $megacli;
+
+	unless ($debug) {
+		$megacli = `megacli -pdlist -a0 | egrep '^Enclosure Device|^Slot|^SAS|^WWN'`;
+	} else {
+		print "# MEGAMAP_DEBUG=$debug\n";
+		$megacli = `cat /tmp/megacli.out`;
+	}
+
+	my @megalines = split /\n/, $megacli;
+
+	if ( scalar(@megalines) == 0 ) {
+		warn "No output from megacli\n";
+		exit 2;
+	}
+
+	my $find_by_id;
+	if ($debug) {
+		$find_by_id = sub {
+			my ($pattern) = @_;
+			return `egrep '($pattern)' /tmp/ls.out`;
+		};
+	} else {
+		$find_by_id = sub {
+			my ($pattern) = @_;
+			return `ls -l /dev/disk/by-id | egrep '($pattern)' | grep -v part`;
+		};
+	}
+
+	my $slot_map = parse_megacli( $megacli, $find_by_id );
+
+	## print Dumper($slot_map);
+
+	foreach my $slot ( sort { $a cmp $b } keys %{$slot_map} ) {
+		my $dev         = $slot_map->{$slot}->{dev};
+		my $linux_drive = $slot_map->{$slot}->{linux} || '???';
+		print "$slot\t$dev\t$linux_drive\n";
+	}
+
+	return;
 }
 
-my @megalines = split /\n/, $megacli;
+## Correlate "megacli -pdlist" output with /dev/disk/by-id entries.
+##
+## $find_by_id is a code ref taking a WWN search pattern and returning
+## matching "ls -l /dev/disk/by-id" output, so the tests can feed canned
+## fixtures instead of live hardware.
+##
+## Note: a WWN or SAS line before the first "Slot Number" line keys under
+## an undef $slot (with warnings) - preserved from the original script.
 
-if ( scalar(@megalines) == 0 ) {
-	warn "No output from megacli\n";
-	exit 2;
-}
+sub parse_megacli {
+	my ( $megacli_text, $find_by_id ) = @_;
 
-my $encid;
-my $slot;
-my %slot_map;
-foreach my $line (@megalines) {
-	if ( $line =~ /^Enclosure[ ]Device[ ]ID/x ) {
-		$line =~ s/.* //;
-		$encid = $line;
-	}
-	if ( $line =~ /^Slot[ ]Number/x ) {
-		$line =~ s/.* //;
-		$slot = $encid.":".$line;
-	}
-	if ( $line =~ /^WWN/x ) {
-		$line =~ s/.* //;
-		$slot_map{$slot} = { megacli_sas => $line };
-		my $linux  = $line;
-		my $linux2 = $line;
-		my $end    = hex substr( $linux, 0 - $END_WINDOW );
-		$end--;
-		$end = sprintf "%07x", $end;
-		substr( $linux, 0 - $END_WINDOW ) = $end;
-		substr( $linux2, -1 ) = '.';
-		$linux .= '|' . $linux2;
+	my @megalines = split /\n/, $megacli_text;
 
-		my $ls_out;
-		unless ($debug) {
-			$ls_out = `ls -l /dev/disk/by-id | egrep '($linux)' | grep -v part`;
-		} else {
-			$ls_out = `egrep '($linux)' /tmp/ls.out`;
+	my $encid;
+	my $slot;
+	my %slot_map;
+	foreach my $line (@megalines) {
+		if ( $line =~ /^Enclosure[ ]Device[ ]ID/x ) {
+			$line =~ s/.* //;
+			$encid = $line;
 		}
-		chomp($ls_out);
-		## print "$linux -> $ls_out\n";
-
-		if ( !length $ls_out ) {
-			$slot_map{$slot}->{dev} = q{?};
-			next;
+		if ( $line =~ /^Slot[ ]Number/x ) {
+			$line =~ s/.* //;
+			$slot = $encid.":".$line;
 		}
-
-		my $linux_wwn = 'unk';
-		if ( $ls_out =~ /wwn-(0x[\da-f]+)[ ]/x ) {
-			$linux_wwn = $1 || 'bug';
-		}
-		$slot_map{$slot}->{linux} = $linux_wwn;
-
-		$ls_out =~ s/.* //;
-		$ls_out =~ s{[./]}{}g;
-		$slot_map{$slot}->{dev} = $ls_out;
-	}
-	if ( $line =~ /^SAS[ ]Address\(0\)/x ) {
-		if ( ! $slot_map{$slot}->{linux} ) {
+		if ( $line =~ /^WWN/x ) {
 			$line =~ s/.* //;
 			$slot_map{$slot} = { megacli_sas => $line };
-			my $linux  = $line;
-			my $linux2 = $line;
-			my $end    = hex substr( $linux, 0 - $END_WINDOW );
-			$end--;
-			$end = sprintf "%07x", $end;
-			substr( $linux, 0 - $END_WINDOW ) = $end;
-			substr( $linux2, -1 ) = '.';
-			$linux .= '|' . $linux2;
-
-			my $ls_out;
-			unless ($debug) {
-				$ls_out = `ls -l /dev/disk/by-id | egrep '($linux)' | grep -v part`;
-			} else {
-				$ls_out = `egrep '($linux)' /tmp/ls.out`;
+			_resolve_slot( $slot_map{$slot}, $line, $find_by_id );
+		}
+		if ( $line =~ /^SAS[ ]Address\(0\)/x ) {
+			if ( ! $slot_map{$slot}->{linux} ) {
+				$line =~ s/.* //;
+				$slot_map{$slot} = { megacli_sas => $line };
+				_resolve_slot( $slot_map{$slot}, $line, $find_by_id );
 			}
-			chomp($ls_out);
-			## print "$linux -> $ls_out\n";
-
-			if ( !length $ls_out ) {
-				$slot_map{$slot}->{dev} = q{?};
-				next;
-			}
-
-			my $linux_wwn = 'unk';
-			if ( $ls_out =~ /wwn-(0x[\da-f]+)[ ]/x ) {
-				$linux_wwn = $1 || 'bug';
-			}
-			$slot_map{$slot}->{linux} = $linux_wwn;
-
-			$ls_out =~ s/.* //;
-			$ls_out =~ s{[./]}{}g;
-			$slot_map{$slot}->{dev} = $ls_out;
 		}
 	}
+
+	return \%slot_map;
 }
 
-## print Dumper(\%slot_map);
+## Find the Linux drive for one WWN and fill in dev/linux on $entry.
+## Leaves dev as "?" when nothing in /dev/disk/by-id matches.
 
-foreach my $slot ( sort { $a cmp $b } keys %slot_map ) {
-	my $dev         = $slot_map{$slot}->{dev};
-	my $linux_drive = $slot_map{$slot}->{linux} || '???';
-	print "$slot\t$dev\t$linux_drive\n";
+sub _resolve_slot {
+	my ( $entry, $megacli_wwn, $find_by_id ) = @_;
+
+	my $pattern = wwn_search_pattern($megacli_wwn);
+	my $ls_out  = $find_by_id->($pattern);
+	chomp $ls_out;
+
+	## print "$pattern -> $ls_out\n";
+
+	if ( !length $ls_out ) {
+		$entry->{dev} = q{?};
+		return;
+	}
+
+	my $linux_wwn = 'unk';
+	if ( $ls_out =~ /wwn-(0x[\da-f]+)[ ]/x ) {
+		$linux_wwn = $1 || 'bug';
+	}
+	$entry->{linux} = $linux_wwn;
+
+	$ls_out =~ s/.* //;
+	$ls_out =~ s{[./]}{}g;
+	$entry->{dev} = $ls_out;
+
+	return;
 }
 
+## The Linux WWN is "off-by-one or a few" from what megacli shows, so
+## build an egrep pattern for the decremented WWN plus a prefix match.
+
+sub wwn_search_pattern {
+	my ($megacli_wwn) = @_;
+
+	my $linux  = $megacli_wwn;
+	my $linux2 = $megacli_wwn;
+	my $end    = hex substr( $linux, 0 - $END_WINDOW );
+	$end--;
+	$end = sprintf "%07x", $end;
+	substr( $linux, 0 - $END_WINDOW ) = $end;
+	substr( $linux2, -1 ) = '.';
+
+	return "$linux|$linux2";
+}

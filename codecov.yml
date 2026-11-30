@@ -1,0 +1,22 @@
+# Codecov configuration. Uploads are OIDC-based (no token to store or
+# rotate) via .github/workflows/perl-test.yml.
+#
+# Coverage scope is the two Perl modulinos. The bash helpers (megaunblink,
+# megatrouble) are not unit tested - shellcheck covers those - so they
+# never generate coverage data. Tests and repo metadata are noise.
+
+ignore:
+  - "art"
+  - "docs"
+  - ".just"
+  - ".github"
+  - "t"
+
+coverage:
+  status:
+    project:
+      default:
+        # Informational while the suite is young: tests gate PRs, the
+        # percentage does not.
+        informational: true
+    patch: off
