@@ -28,7 +28,7 @@ sync:
 # the asciinema flag file, not git state - every path delegates to
 # _pr_inner, so the guard still fires exactly once, inside the recipe
 # body it protects.
-# PR create v11.2
+# PR create v12.4
 [group('Process')]
 pr:
     #!/usr/bin/env bash
@@ -70,7 +70,7 @@ pr:
     # asciinema 3.x exits 0 regardless of the recorded command's status
     # unless --return is passed; 2.x propagates by default and has no
     # --return flag, so detect support rather than hardcode either way
-    if asciinema rec --help 2>/dev/null | grep -q -- '--return'; then
+    if grep -q -- '--return' <<< "$(asciinema rec --help 2>/dev/null)"; then
         RC=0
         asciinema rec --return "$TMP_CAST" -c "just _pr_inner && just pr_checks" || RC=$?
     else
@@ -1138,7 +1138,7 @@ again:
     # asciinema 3.x exits 0 regardless of the recorded command's status
     # unless --return is passed; 2.x propagates by default and has no
     # --return flag, so detect support rather than hardcode either way
-    if asciinema rec --help 2>/dev/null | grep -q -- '--return'; then
+    if grep -q -- '--return' <<< "$(asciinema rec --help 2>/dev/null)"; then
         RC=0
         asciinema rec --return "$CAST" -c "just _again_inner" || RC=$?
     else

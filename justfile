@@ -9,6 +9,7 @@ import? '.just/claude.just'
 import? '.just/shellcheck.just'
 import? '.just/compliance.just'
 import? '.just/gh-process.just'
+import? '.just/hooks.just'
 
 # list recipes (default works without naming it)
 [group('example')]
