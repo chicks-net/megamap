@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Shared org/repo extraction and URL agreement checks.
 #
-# Sourced by .just/cue-verify.just (cue-verify, cue-sync-from-github) and
-# .just/clean-template.just (_clean_readme, _clean_repo_toml) so GitHub URL
-# parsing lives in exactly one place.
+# Sourced by .just/cue-verify.just (cue-verify, cue-sync-from-github),
+# .just/clean-template.just (_clean_readme, _clean_repo_toml,
+# _clean_support), and .just/template-sync.just (reclean), so GitHub URL
+# parsing and repointing live in exactly one place.
 #
 # Background: .repo.toml [urls] is the config source of truth, but the git
 # origin remote is the ground truth for which repository you are actually
@@ -14,8 +15,8 @@
 # let callers cross-check the two before syncing or verifying. See #420.
 #
 # The pure functions (normalize_remote_url, parse_web_url,
-# classify_url_mismatch, repointed_repo_toml) take explicit arguments and
-# are unit-tested by .just/lib/repo_urls_test.sh. The world-facing wrappers
+# classify_url_mismatch, repointed_repo_toml, repoint_support_md) take
+# explicit arguments and are unit-tested by .just/lib/repo_urls_test.sh. The world-facing wrappers
 # (origin_org_repo, repo_toml_org_repo, url_mismatch) read git/cue and are
 # kept thin so the testable logic stays out of them.
 
@@ -180,6 +181,24 @@ repointed_repo_toml() {
 			}
 		}
 	' "$file"
+}
+
+# Echo a copy of the .github/SUPPORT.md at argument 1 with its absolute
+# issue-tracker URLs repointed at org/repo (arguments 2/3). The
+# template's SUPPORT.md hardcodes its own tracker (GitHub cannot resolve
+# repo-relative links to the issue tracker, so the URLs must stay
+# absolute), and a fork that never rewrites them routes its users back
+# to fini-net/template-repo (#466). Only the template's literal URL is
+# touched - both the issues?q= search and the issues/new/choose links
+# share the https://github.com/fini-net/template-repo/issues prefix -
+# so links deliberately customized to another tracker survive, and
+# reruns are idempotent: an already-repointed file passes through
+# unchanged. Callers verify the result (clean_template errors when
+# template URLs survive the rewrite, so it can never silently
+# misdirect users). See #466.
+repoint_support_md() {
+	local file="$1" org="$2" repo="$3"
+	sed "s|https://github\.com/fini-net/template-repo/issues|https://github.com/${org}/${repo}/issues|g" "$file"
 }
 
 # Extract "org repo" from the git origin remote, in any supported URL form.

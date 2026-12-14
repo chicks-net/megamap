@@ -134,7 +134,7 @@ compliance_check:
     # Single fetch shared with the [gh,openssf] Code-Review check below.
     rulesets=$(gh api 'repos/{owner}/{repo}/rulesets' 2>/dev/null || echo '[]')
     active_ruleset_ids=$(echo "$rulesets" | jq -r '.[] | select(.enforcement == "active" and .target == "branch") | .id')
-    if echo "$active_ruleset_ids" | grep -q .; then
+    if [[ -n "$active_ruleset_ids" ]]; then
         echo "{{GREEN}}[gh] You have branch protection enabled, keeping the main branch safe from accidents.{{NORMAL}}"
     else
         echo "{{RED}}[gh] You do NOT have branch protection enabled.  Living dangerously, are we?{{NORMAL}}"
@@ -215,7 +215,12 @@ compliance_check:
     # reusing the same rulesets fetch instead of re-hitting the API)
     code_review_ok=false
     for id in $active_ruleset_ids; do
-        if gh api "repos/{owner}/{repo}/rulesets/$id" --jq '.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count > 0 or .parameters.dismiss_stale_reviews_on_push or .parameters.require_code_owner_review' 2>/dev/null | grep -q true; then
+        # Captured rather than piped (SC2337: `grep -q` fed by a pipe
+        # races under pipefail); `|| true` keeps a gh failure (auth, API
+        # error) as an empty result - a non-match - instead of tripping
+        # `set -e`.
+        result=$(gh api "repos/{owner}/{repo}/rulesets/$id" --jq '.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count > 0 or .parameters.dismiss_stale_reviews_on_push or .parameters.require_code_owner_review' 2>/dev/null || true)
+        if grep -q true <<< "$result"; then
             code_review_ok=true
             break
         fi
@@ -320,6 +325,48 @@ compliance_check:
         echo "{{GREEN}}[openssf] All workflows declare a top-level permissions block, least privilege is the best privilege.{{NORMAL}}"
     else
         echo "{{RED}}[openssf] Workflow(s) missing top-level 'permissions:' block: $(echo "$missing_perms" | tr '\n' ' ').  Grant them a trust fall, why don't you.{{NORMAL}}"
+    fi
+
+    # VEX (Vulnerability Exploitability eXchange) document
+    # Tagged [vex] rather than [openssf] because this is not a Scorecard
+    # check: OSPS Baseline VM-04.02, carried by the OpenSSF Best Practices
+    # badge, asks for a document accounting for vulnerabilities in
+    # dependencies that do not affect the project (OpenVEX is the OpenSSF
+    # format, https://openvex.dev).  Ships here because derived repos that
+    # publish one hand-rolled this check inside this file; the edit matched
+    # no template version, so update_from_template skipped the file on
+    # every sync (#499).  Tooling means a vex/ directory, whatever it
+    # holds, or a workflow that names openvex or vexctl anywhere in the
+    # file, comments included.  VM-04.02 allows N/A, so a repo with no
+    # tooling gets an advisory rather than red; tooling with no document
+    # is red, since something was set up and nothing got committed.  That
+    # includes a workflow that generates the document and uploads it
+    # without committing it.  Only these two paths count, so a repo
+    # publishing its VEX elsewhere with no tooling in the tree (an
+    # outside generator, a CSAF feed) reads the advisory as "not in this
+    # tree".  compliance_test.sh extracts the workflow pattern by its
+    # single-quoted text, so keep single quotes out of it.
+    vex_doc=""
+    for candidate in vex/openvex.json openvex.json; do
+        if [[ -f "$candidate" ]]; then
+            vex_doc="$candidate"
+            break
+        fi
+    done
+    vex_tooling=""
+    if [[ -d vex ]]; then
+        vex_tooling="the vex/ directory"
+    # portable character-class boundaries (not GNU \b), so the Python
+    # virtualenv tool 'vex' and an uppercase VEX step name do not count
+    elif [[ -d .github/workflows ]] && grep -rlE '(^|[^a-zA-Z0-9_])(openvex|vexctl)([^a-zA-Z0-9_]|$)' .github/workflows >/dev/null 2>&1; then
+        vex_tooling="a workflow"
+    fi
+    if [[ -n "$vex_doc" ]]; then
+        echo "{{GREEN}}[vex] VEX document found ($vex_doc), accounting for vulnerabilities that never reach you.{{NORMAL}}"
+    elif [[ -n "$vex_tooling" ]]; then
+        echo "{{RED}}[vex] VEX tooling present ($vex_tooling) but no VEX document (looked for vex/openvex.json, openvex.json).  Generate it and commit the result.{{NORMAL}}"
+    else
+        echo "{{YELLOW}}[vex] No VEX document (vex/openvex.json or openvex.json).  Optional, but OSPS VM-04.02 asks for one.  See https://openvex.dev{{NORMAL}}"
     fi
 
 # validate that git-tracked files conform to .editorconfig
