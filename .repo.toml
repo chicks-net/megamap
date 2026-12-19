@@ -11,5 +11,5 @@ web_url = "https://github.com/chicks-net/megamap"
 [flags]
 claude = true
 claude-review = true
-copilot-review = true
+copilot-review = false
 standard-release = true
