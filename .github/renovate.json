@@ -7,7 +7,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": ["^\\.github/workflows/actionlint\\.ya?ml$"],
+      "managerFilePatterns": ["/^\\.github/workflows/actionlint\\.ya?ml$/"],
       "matchStrings": ["ACTIONLINT_VERSION:\\s*(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "rhysd/actionlint",
@@ -16,7 +16,7 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["^\\.github/workflows/actionlint\\.ya?ml$"],
+      "managerFilePatterns": ["/^\\.github/workflows/actionlint\\.ya?ml$/"],
       "matchStrings": ["PYFLAKES_VERSION:\\s*(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
       "datasourceTemplate": "pypi",
       "depNameTemplate": "pyflakes"
